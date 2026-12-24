@@ -84,6 +84,8 @@
   /* 记录头部：全部物资模式分两行 —— 第一行「农资名称 - 农资编码」，第二行其他信息 */
   .record-head { padding:12px 14px; cursor:pointer; }
   .record-head:hover { background:#fafcfb; }
+  .record.static .record-head { cursor:default; }
+  .record.static .record-head:hover { background:transparent; }
   .record-head .ln1 { display:flex; align-items:flex-start; gap:8px; }
   .record-head .ln2 { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:7px; padding-left:19px; }
   .record-head .ln2 .r-amt { margin-left:auto; }
@@ -273,7 +275,7 @@
 	
     <div class="drawer-stats" id="dStats"></div>
 
-    <div class="plot-title" id="dListTitle">出入库明细（按时间倒序，点击记录展开地块分摊）</div>
+    <div class="plot-title" id="dListTitle">出入库明细（按时间倒序，点击出库记录查看地块分摊）</div>
     <div class="sup-summary" id="dSupSummary"></div>
     <div id="dRecords"></div>
     <div id="dPager"></div>
@@ -774,27 +776,30 @@ function renderDrawer(){
         <span class="r-time">🕐 ${r.time||"—"}</span>
         <span class="r-field">${fmt(r.qty)} ${s.unit} × ${fmt(r.price)}元/${s.unit}</span>
         <span class="r-amt ${r.type}">${r.type==="in"?"+":"-"}¥ ${fmt(r.qty*r.price)}</span>`;
+    // 入库无备注、无地块分摊 → 静态行不可展开；出库可点击展开查看农事描述与地块分摊
+    const expandable = r.type === "out";
+    const arrowHtml = expandable ? `<span class="r-arrow">▶</span>` : `<span class="r-arrow" style="visibility:hidden">▶</span>`;
     // 全部物资模式：第一行「农资名称 - 农资编码」，第二行其他信息；单物资模式保持单行
     const headHtml = curMode === "all" ? `
         <div class="ln1">
-          <span class="r-arrow">▶</span>
+          ${arrowHtml}
           <span class="sup-chip">${s.name}<span class="sep">-</span><span class="code">${s.code}</span></span>
         </div>
         <div class="ln2">
           <span class="badge ${r.type}">${r.type==="in"?"入库":"出库"}</span>${infoSpans}
         </div>` : `
         <div class="ln1">
-          <span class="r-arrow">▶</span>
+          ${arrowHtml}
           <span class="badge ${r.type}">${r.type==="in"?"入库":"出库"}</span>${infoSpans}
         </div>`;
     return `
-    <div class="record" onclick="this.classList.toggle('open')">
+    <div class="record${expandable ? "" : " static"}"${expandable ? ` onclick="this.classList.toggle('open')"` : ""}>
       <div class="record-head">${headHtml}
-      </div>
+      </div>${expandable ? `
       <div class="record-body">
-        <div class="record-meta">${r.type==="in" ? "备注" : "农事描述"}：${r.note||"—"}</div>
+        <div class="record-meta">农事描述：${r.note||"—"}</div>
         ${plotBlock}
-      </div>
+      </div>` : ""}
     </div>`;
   }).join("") : `<div style="text-align:center;color:#999;padding:40px">${source.length ? "该查询条件下暂无出入库记录，可调整日期、类型或物资后重新查询" : "暂无出入库记录"}</div>`;
   document.getElementById("dPager").innerHTML = totalRecs ? pagerHtml(totalRecs, pageCount) : "";
