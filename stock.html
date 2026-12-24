@@ -162,7 +162,7 @@
   .exp-scroll { overflow:auto; max-height:54vh; border:1px solid #eef0ef; border-radius:6px; }
   .exp-scroll::-webkit-scrollbar { width:8px; height:8px; }
   .exp-scroll::-webkit-scrollbar-thumb { background:#d5dbd8; border-radius:4px; }
-  .exp-table { width:100%; min-width:1000px; border-collapse:separate; border-spacing:0; font-size:12.5px; }
+  .exp-table { width:100%; min-width:1120px; border-collapse:separate; border-spacing:0; font-size:12.5px; }
   .exp-table th { position:sticky; top:0; z-index:2; background:#f2f7f4; padding:8px 10px; font-weight:600; color:#556; white-space:nowrap; text-align:left; box-shadow:inset 0 -1px 0 #e3eae6; }
   .exp-table td { padding:8px 10px; border-bottom:1px solid #f0f2f1; white-space:nowrap; }
   .exp-table tr:last-child td { border-bottom:none; }
@@ -176,7 +176,7 @@
 <div class="topbar">
   <nav class="nav">
     <a class="active"><span class="dot"></span>农资管理</a>
-    <a href="planting_records.html"><span class="dot" style="background:#c9d6d0"></span>种植档案</a>
+    <a href="种植档案演示.html"><span class="dot" style="background:#c9d6d0"></span>种植档案</a>
   </nav>
   <div class="right"><span>五莲于里农场</span><span class="avatar">马</span><span>马萌</span></div>
 </div>
@@ -632,7 +632,7 @@ function resetQuery(){
   toast(`已重置为本年度 ${curRange.start} ~ ${curRange.end}，类型：全部${curMode==="all" ? "，物资 / 农资类型 / 名称 / 编码：全部" : ""}`);
 }
 /* ================= 出入库记录导出 ================= */
-/* 导出字段：类型 / 农资名称 / 农资编码 / 农资类型 / 规格 / 单价 / 数量 / 库存单位 / 时间 / 操作人 */
+/* 导出字段：类型 / 农资名称 / 农资编码 / 农资类型 / 规格 / 单价 / 数量 / 库存单位 / 金额 / 时间 / 操作人 */
 function openExportModal(){
   const items = detailList();                       // 与明细列表同源：受当前查询条件影响
   if(!items.length) return toast("当前查询条件下没有可导出的出入库记录");
@@ -649,11 +649,12 @@ function openExportModal(){
         <td>${fmt(s.price)}元</td>
         <td>${fmt(s.stock)}</td>
         <td>${s.unit}</td>
+        <td style="font-weight:600;color:${r.type==="in"?"#00a870":"#ff8f1f"}">¥ ${fmt(r.qty*r.price)}</td>
         <td>${r.time||"—"}</td>
         <td>${r.person}</td>
       </tr>`).join("");
   document.getElementById("expTable").innerHTML = `
-    <thead><tr><th>类型</th><th>农资名称</th><th>农资编码</th><th>农资类型</th><th>规格</th><th>单价</th><th>数量</th><th>库存单位</th><th>时间</th><th>操作人</th></tr></thead>
+    <thead><tr><th>类型</th><th>农资名称</th><th>农资编码</th><th>农资类型</th><th>规格</th><th>单价</th><th>数量</th><th>库存单位</th><th>金额</th><th>时间</th><th>操作人</th></tr></thead>
     <tbody>${trs}</tbody>`;
   show("exportModal");
 }
@@ -661,10 +662,10 @@ function doExport(){
   const items = detailList();
   if(!items.length) return toast("当前查询条件下没有可导出的出入库记录");
   const esc = v => `"${String(v==null?"":v).replaceAll('"','""')}"`;
-  const lines = [["类型","农资名称","农资编码","农资类型","规格","单价(元)","库存量","库存单位","时间","操作人"].map(esc).join(",")];
+  const lines = [["类型","农资名称","农资编码","农资类型","规格","单价(元)","库存量","库存单位","金额(元)","时间","操作人"].map(esc).join(",")];
   items.forEach(({s, r})=>lines.push([
     r.type==="in"?"入库":"出库", s.name, s.code, s.type, s.spec,
-    fmt(s.price), fmt(s.stock), s.unit, r.time||"", r.person
+    fmt(s.price), fmt(s.stock), s.unit, fmt(r.qty*r.price), r.time||"", r.person
   ].map(esc).join(",")));
   const namePart = (curMode==="all") ? "全部物资" : (curSupply ? curSupply.name : "出入库记录");
   const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type:"text/xlsx;charset=utf-8" });
@@ -755,7 +756,6 @@ function renderDrawer(){
       <tr>
         <td><span class="plot-cell"><span class="pname">${p.name}</span>${p.crop?`<span class="crop-tag">${p.crop}</span>`:''}${p.variety?`<span class="variety-tag">${p.variety}</span>`:''}</span></td>
         <td>${fmt(p.mu)} 亩</td>
-        <td>${p.ratio.toFixed(1)}%</td>
         <td style="font-weight:600;color:#ff8f1f">${fmt(p.qty)} ${s.unit}</td>
         <td style="font-weight:600">¥ ${fmt(p.amount)}</td>
       </tr>`).join("");
@@ -763,7 +763,7 @@ function renderDrawer(){
       <div class="plot-title">出库地块详情（共 ${plots.length} 个地块）</div>
       <div class="plot-scroll">
         <table class="plot-table">
-          <thead><tr><th>地块名称</th><th>亩数</th><th>亩数占比</th><th>分摊出库数量</th><th>分摊出库金额</th></tr></thead>
+          <thead><tr><th>地块名称</th><th>亩数</th><th>分摊出库数量</th><th>分摊出库金额</th></tr></thead>
           <tbody>${plotRows}
           </tbody>
         </table>
