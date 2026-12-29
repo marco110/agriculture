@@ -398,14 +398,12 @@ function renderStats(){
   const totalCost = archives.reduce((s,a)=>s+archTotal(a),0);
   const crops = new Set(archives.map(a=>a.crop));
   const plots = new Set(archives.map(a=>a.plot));
-  const perMu = totalCost/totalArea;
   document.getElementById("statCards").innerHTML = `
     <div class="stat-card"><div class="label">已归档种植批次</div><div class="value blue">${archives.length} <span style="font-size:13px;color:#999;font-weight:400">个</span></div></div>
     <div class="stat-card"><div class="label">归档总面积</div><div class="value green">${fmt(totalArea)} <span style="font-size:13px;color:#999;font-weight:400">亩</span></div></div>
     <div class="stat-card"><div class="label">涉及作物</div><div class="value orange">${crops.size} <span style="font-size:13px;color:#999;font-weight:400">种</span></div></div>
     <div class="stat-card"><div class="label">覆盖地块</div><div class="value blue">${plots.size} <span style="font-size:13px;color:#999;font-weight:400">块</span></div></div>
-    <div class="stat-card"><div class="label">归档总投入成本</div><div class="value green">¥ ${fmt2(totalCost)}</div></div>
-    <div class="stat-card"><div class="label">综合亩均成本</div><div class="value orange">¥ ${fmt2(perMu)}/亩</div></div>`;
+    <div class="stat-card"><div class="label">归档总投入成本</div><div class="value green">¥ ${fmt2(totalCost)}</div></div>`;
 }
 
 /* ================= 筛选下拉初始化 ================= */
