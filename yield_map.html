@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>产量地图 - 地块产量记录</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"Microsoft YaHei","PingFang SC",sans-serif; background:#f5f7f6; color:#333; font-size:14px; }
+  /* 顶部栏 */
+  .topbar { background:#fff; height:48px; display:flex; align-items:center; justify-content:space-between; padding:0 20px; border-bottom:1px solid #eee; }
+  .topbar .nav { display:flex; align-items:center; gap:28px; height:100%; font-size:14px; }
+  .topbar .nav a { display:flex; align-items:center; gap:7px; height:100%; color:#666; text-decoration:none; border-bottom:2.5px solid transparent; padding:0 2px; cursor:pointer; }
+  .topbar .nav a:hover { color:#00a870; }
+  .topbar .nav a.active { color:#00a870; font-weight:600; border-bottom-color:#00a870; }
+  .topbar .nav .dot { width:16px; height:16px; border-radius:3px; background:#00a870; display:inline-block; flex-shrink:0; }
+  .topbar .right { color:#555; font-size:13px; display:flex; align-items:center; gap:14px; }
+  .topbar .right .avatar { width:26px; height:26px; border-radius:50%; background:#00a870; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:12px; }
+  /* 页面标题区 */
+  .page-head { background:linear-gradient(135deg,#00a870,#008f5f); color:#fff; padding:18px 28px; }
+  .page-head h1 { font-size:20px; font-weight:600; }
+  .page-head p { font-size:12px; opacity:.85; margin-top:4px; }
+  .container { max-width:1280px; margin:0 auto; padding:16px 20px 40px; }
+  /* 汇总卡片 */
+  .stat-cards { display:none; gap:14px; margin-bottom:16px; flex-wrap:wrap; }
+  .stat-card { background:#fff; border-radius:8px; padding:14px 20px; flex:1; min-width:170px; box-shadow:0 1px 4px rgba(0,0,0,.05); }
+  .stat-card .label { color:#888; font-size:12px; }
+  .stat-card .value { font-size:22px; font-weight:700; margin-top:4px; }
+  .stat-card .value.green { color:#00a870; }
+  .stat-card .value.orange { color:#ff8f1f; }
+  .stat-card .value.blue { color:#2f7bff; }
+  /* 模式切换栏 */
+  .mode-bar { background:#fff; border-radius:8px; padding:10px 16px; display:flex; align-items:center; gap:14px; margin-bottom:14px; box-shadow:0 1px 4px rgba(0,0,0,.05); flex-wrap:wrap; }
+  .mode-tabs { display:flex; gap:4px; background:#f2f5f3; padding:3px; border-radius:6px; }
+  .mode-tab { border:none; background:transparent; color:#666; padding:7px 20px; border-radius:4px; cursor:pointer; font-size:13.5px; font-family:inherit; }
+  .mode-tab.active { background:#00a870; color:#fff; font-weight:600; }
+  .mode-bar .hint { color:#999; font-size:12px; }
+  .mode-bar .btn-entry { margin-left:auto; }
+  /* 通用控件 */
+  .toolbar { background:#fff; border-radius:8px; padding:14px 16px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; box-shadow:0 1px 4px rgba(0,0,0,.05); }
+  .toolbar label { color:#555; }
+  select, input[type=text], input[type=number] { border:1px solid #dcdfe6; border-radius:4px; padding:7px 10px; font-size:13px; outline:none; font-family:inherit; background:#fff; }
+  select:focus, input:focus { border-color:#00a870; }
+  .btn { border:none; border-radius:4px; padding:8px 16px; cursor:pointer; font-size:13px; transition:.15s; font-family:inherit; }
+  .btn-primary { background:#00a870; color:#fff; }
+  .btn-primary:hover { background:#009164; }
+  .btn-plain { background:#fff; border:1px solid #00a870; color:#00a870; }
+  .btn-plain:hover { background:#e8f7f1; }
+  .btn-cancel { background:#fff; border:1px solid #dcdfe6; color:#606266; }
+  .btn-cancel:hover { border-color:#c0c4cc; }
+  /* 表格 */
+  .table-wrap { background:#fff; border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,.05); overflow:auto; }
+  table { width:100%; border-collapse:collapse; min-width:1080px; }
+  th { background:#fafafa; color:#666; font-weight:600; text-align:left; padding:12px 14px; border-bottom:1px solid #ebeef5; white-space:nowrap; }
+  td { padding:12px 14px; border-bottom:1px solid #f2f3f5; vertical-align:middle; }
+  tr:last-child td { border-bottom:none; }
+  tbody tr:hover { background:#f7fbf9; }
+  .op-link { color:#00a870; cursor:pointer; white-space:nowrap; }
+  .op-link.danger { color:#f56c6c; }
+  .op-link:hover { text-decoration:underline; }
+  .tag { display:inline-block; padding:2px 10px; border-radius:10px; font-size:12px; }
+  .tag-wheat { background:#fbf3e2; color:#b8860b; }
+  .tag-chili { background:#fdeaea; color:#d64545; }
+  .tag-corn { background:#fff3df; color:#c77c0d; }
+  .plot-cell { display:inline-flex; align-items:center; gap:6px; }
+  .plot-cell b { font-weight:600; }
+  .plot-cell .area { color:#999; font-size:12px; }
+  .plot-merged { vertical-align:middle; background:#f8fbf9; border-right:1px solid #eef2f0; }
+  .num { font-weight:600; color:#00a870; }
+  .money { font-weight:600; color:#ff8f1f; }
+  /* 分页条 */
+  .pager { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 16px; border-top:1px solid #f0f2f5; color:#666; font-size:12.5px; flex-wrap:wrap; }
+  .pager .pg-btns { display:inline-flex; align-items:center; gap:5px; margin-left:auto; }
+  .pager .pg { min-width:26px; height:26px; padding:0 6px; border:1px solid #dcdfe6; border-radius:4px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; background:#fff; user-select:none; }
+  .pager .pg:hover:not(.active):not(.disabled) { border-color:#00a870; color:#00a870; }
+  .pager .pg.active { background:#00a870; color:#fff; border-color:#00a870; }
+  .pager .pg.disabled { opacity:.4; cursor:default; }
+  .pager select { padding:4px 6px; font-size:12px; }
+  /* 地图容器 */
+  .map-shell { position:relative; background:#fff; border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,.05); overflow:hidden; }
+  .map-canvas { height:560px; width:100%; }
+  #fallbackMap { display:none; background:#eef4ef; position:relative; }
+  .map-legend { position:absolute; left:16px; bottom:16px; background:rgba(255,255,255,.95); border:1px solid #e6ece9; border-radius:6px; padding:10px 14px; font-size:12px; color:#555; box-shadow:0 2px 8px rgba(0,0,0,.08); z-index:5; }
+  .map-legend .lt { font-weight:600; color:#333; margin-bottom:7px; }
+  .map-legend .lg-item { display:flex; align-items:center; gap:7px; margin-bottom:4px; }
+  .map-legend .lg-item i { width:16px; height:12px; border-radius:2px; display:inline-block; border:1px solid rgba(0,0,0,.08); }
+  .map-tip { position:absolute; left:16px; top:16px; background:rgba(255,255,255,.95); border:1px solid #e6ece9; border-radius:6px; padding:9px 14px; font-size:12.5px; color:#444; box-shadow:0 2px 8px rgba(0,0,0,.08); z-index:5; max-width:460px; line-height:1.7; }
+  .map-tip b { color:#00a870; }
+  .map-info { position:absolute; right:16px; top:16px; width:250px; background:rgba(255,255,255,.97); border:1px solid #dcefe6; border-left:4px solid #00a870; border-radius:6px; padding:12px 14px; font-size:12.5px; box-shadow:0 2px 10px rgba(0,0,0,.10); z-index:6; display:none; line-height:1.9; }
+  .map-info h4 { font-size:14px; margin-bottom:6px; color:#007951; }
+  .map-info .kv { display:flex; justify-content:space-between; }
+  .map-info .kv span:first-child { color:#888; }
+  .map-info .kv span:last-child { font-weight:600; }
+  .map-info .close-info { float:right; cursor:pointer; color:#999; }
+  .fallback-note { position:absolute; right:16px; bottom:16px; background:rgba(255,255,255,.9); border-radius:4px; padding:5px 10px; font-size:11.5px; color:#888; z-index:5; }
+  /* 地块名称 + 产量标注层（始终显示，不依赖地图 SDK 文本样式） */
+  .map-label-layer { position:absolute; inset:0; pointer-events:none; z-index:4; }
+  .map-label { position:absolute; transform:translate(-50%,-50%); background:rgba(255,255,255,.95); border:1px solid #a9bdb3; border-radius:5px; padding:3px 8px; font-size:11.5px; font-weight:600; line-height:1.4; color:#1e4d36; text-align:center; white-space:nowrap; box-shadow:0 1px 5px rgba(0,0,0,.10); cursor:pointer; pointer-events:auto; }
+  .map-label:hover { border-color:#00a870; z-index:2; }
+  .map-label .lv { display:block; font-size:10.5px; font-weight:700; color:#007951; }
+  .map-label.empty .lv { color:#999; }
+  /* 产量录入弹窗 */
+  .modal-mask { position:fixed; inset:0; background:rgba(0,0,0,.42); z-index:200; display:none; align-items:flex-start; justify-content:center; }
+  .modal { background:#fff; border-radius:8px; width:1040px; max-width:96vw; margin-top:4vh; max-height:92vh; display:flex; flex-direction:column; }
+  .modal-head { display:flex; justify-content:space-between; align-items:center; padding:14px 22px; border-bottom:1px solid #f0f0f0; flex-shrink:0; }
+  .modal-head h3 { font-size:16px; }
+  .close-x { cursor:pointer; color:#999; font-size:20px; line-height:1; }
+  .close-x:hover { color:#333; }
+  .modal-body { padding:16px 22px; overflow-y:auto; flex:1; background:#fafcfb; }
+  .entry-plan { display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+  .entry-plan label { color:#333; font-weight:600; }
+  .entry-plan .req { color:#f56c6c; margin-right:2px; }
+  .entry-plan select { width:360px; }
+  .entry-cols { display:flex; gap:16px; align-items:stretch; }
+  .entry-left, .entry-right { background:#fff; border:1px solid #e4e9e6; border-radius:6px; padding:12px; }
+  .entry-left { flex:1.15; min-width:0; }
+  .entry-right { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .panel-head { background:#f3f5f4; margin:-12px -12px 12px; padding:9px 12px; font-weight:600; color:#444; font-size:13.5px; border-bottom:1px solid #e6eae8; }
+  .plot-search { position:relative; margin-bottom:10px; }
+  .plot-search::before { content:"🔍"; position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:13px; color:#aaa; }
+  .plot-search input { width:100%; padding-left:30px; background:#fafafa; }
+  .plot-list { max-height:430px; overflow-y:auto; }
+  .plot-item { display:flex; align-items:center; gap:10px; padding:10px 10px; border:1px solid #edf0ee; border-radius:5px; margin-bottom:8px; }
+  .plot-item:hover { border-color:#bfe8d6; background:#fafdfb; }
+  .plot-item input[type=checkbox] { width:16px; height:16px; accent-color:#00a870; cursor:pointer; flex-shrink:0; }
+  .plot-item input[type=checkbox]:disabled { cursor:not-allowed; opacity:.5; }
+  .plot-item .shape { width:38px; height:32px; border:1.5px solid #2aa79f; border-radius:3px; background:#f6fbf8; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .plot-item .pinfo { flex:1; min-width:0; }
+  .plot-item .pname { font-weight:600; font-size:13.5px; word-break:break-word; }
+  .plot-item .parea { color:#888; font-size:12px; margin-top:2px; }
+  .yield-badge { background:#409eff; color:#fff; border-radius:4px; padding:5px 10px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .sel-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; color:#444; font-weight:600; font-size:13.5px; }
+  .sel-head .cnt { color:#00a870; font-weight:600; }
+  .sel-box { border:1px solid #e4e9e6; border-radius:4px; padding:8px 10px; min-height:124px; max-height:170px; overflow-y:auto; }
+  .sel-row { display:flex; justify-content:space-between; align-items:center; padding:5px 2px; border-bottom:1px dashed #f0f2f1; }
+  .sel-row:last-child { border-bottom:none; }
+  .sel-row .nm { font-weight:600; }
+  .sel-row .del { color:#f56c6c; font-size:18px; font-weight:700; cursor:pointer; line-height:1; padding:0 3px; }
+  .sel-row .del:hover { color:#d64545; }
+  .sel-empty { color:#aaa; font-size:12.5px; text-align:center; padding:36px 0; }
+  .total-area { display:flex; justify-content:space-between; margin:12px 0; font-size:13.5px; color:#555; }
+  .total-area b { color:#00a870; font-size:15px; }
+  .form-field { margin-bottom:14px; }
+  .form-field .fl { font-size:13px; color:#444; margin-bottom:6px; font-weight:600; }
+  .form-field .fl .req { color:#f56c6c; }
+  .form-field .fl .sub { color:#999; font-weight:400; font-size:12px; }
+  .input-unit { display:flex; align-items:center; gap:8px; }
+  .input-unit input { flex:1; min-width:0; }
+  .input-unit .unit { color:#555; font-size:13px; white-space:nowrap; }
+  .total-price-box { background:#f5faf7; border:1px solid #d9efe4; border-radius:4px; padding:9px 12px; display:flex; align-items:center; justify-content:space-between; }
+  .total-price-box .v { font-size:18px; font-weight:700; color:#ff8f1f; }
+  .entry-foot { margin-top:auto; padding-top:10px; text-align:center; }
+  .entry-foot .btn-primary { width:100%; padding:10px; font-size:14px; }
+  .toast { position:fixed; top:60px; left:50%; transform:translateX(-50%); background:#00a870; color:#fff; padding:10px 22px; border-radius:6px; z-index:300; display:none; box-shadow:0 4px 14px rgba(0,168,112,.4); }
+  .toast.err { background:#f56c6c; box-shadow:0 4px 14px rgba(245,108,108,.35); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <nav class="nav">
+    <a href="stock.html"><span class="dot" style="background:#c9d6d0"></span>农资管理</a>
+    <a href="planting_records.html"><span class="dot" style="background:#c9d6d0"></span>种植档案</a>
+    <a class="active"><span class="dot"></span>产量地图</a>
+  </nav>
+  <div class="right"><span>五莲于里农场</span><span class="avatar">马</span><span>马萌</span></div>
+</div>
+
+<!-- 地块形状图标渐变定义 -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="plotGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5ecb52"/>
+      <stop offset="1" stop-color="#1e9e3e"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div class="page-head">
+  <h1>产量地图</h1>
+  <p>按农艺方案记录各地块产量 ｜ 同一地块多次种植（复种）分别留存产量记录 ｜ 支持一次统计多个地块总产量并按面积分摊</p>
+</div>
+
+<div class="container">
+  <div class="stat-cards" id="statCards"></div>
+
+  <div class="mode-bar">
+    <div class="mode-tabs">
+      <button class="mode-tab active" id="tabList" onclick="switchMode('list')">列表模式</button>
+      <button class="mode-tab" id="tabMap" onclick="switchMode('map')">地图模式</button>
+    </div>
+    <span class="hint" id="modeHint">列表按地块名称维度分页，平铺展示每次种植的产量信息</span>
+    <button class="btn btn-primary btn-entry" onclick="openEntry()">＋ 产量录入</button>
+  </div>
+
+  <!-- 列表模式 -->
+  <div id="listView">
+    <div class="toolbar">
+      <label>农艺方案名称：</label>
+      <select id="fPlan" style="width:340px" onchange="onFilterChange()">
+        <option value="">全部</option>
+      </select>
+      <label style="margin-left:8px">地块：</label>
+      <input type="text" id="fPlot" placeholder="请输入地块名称（模糊搜索）" style="width:210px" oninput="onFilterChange()">
+      <button class="btn btn-primary" onclick="onFilterChange()">查询</button>
+      <button class="btn btn-plain" onclick="resetFilter()">重置</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>地块名称-面积</th><th>农艺方案名称</th><th>种植作物</th><th>种植年度</th>
+            <th>亩均产量(kg/亩)</th><th>总产量(kg)</th><th>单价(元/kg)</th><th>总价(元)</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="pager">
+        <span id="pagerInfo">共 0 个地块 / 共 1 页</span>
+        <span class="pg-btns" id="pgBtns"></span>
+        <select id="pgSize" onchange="setPageSize(this.value)">
+          <option value="5">5块地/页</option>
+          <option value="10" selected>10块地/页</option>
+          <option value="20">20块地/页</option>
+          <option value="50">50块地/页</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- 地图模式 -->
+  <div id="mapView" style="display:none">
+    <div class="toolbar">
+      <label>农艺方案名称：</label>
+      <select id="mPlan" style="width:340px" onchange="renderMap()">
+        <option value="">全部（仅显示地块位置与名称）</option>
+      </select>
+      <span style="color:#999;font-size:12px;margin-left:6px">选择方案后，按该方案的亩均产量分级着色</span>
+      <button class="btn btn-plain" style="margin-left:auto" onclick="fitMap()">复位视野</button>
+    </div>
+    <div class="map-shell">
+      <div class="map-canvas" id="tmap"></div>
+      <div class="map-canvas" id="fallbackMap"></div>
+      <div class="map-tip" id="mapTip"></div>
+      <div class="map-label-layer" id="mapLabels"></div>
+      <div class="map-legend" id="mapLegend"></div>
+      <div class="map-info" id="mapInfo"></div>
+      <div class="fallback-note" id="fallbackNote" style="display:none">示意地块视图（联网可加载腾讯地图底图）</div>
+    </div>
+  </div>
+</div>
+
+<!-- 产量录入弹窗 -->
+<div class="modal-mask" id="entryModal">
+  <div class="modal">
+    <div class="modal-head"><h3>产量录入</h3><span class="close-x" onclick="hide('entryModal')">✕</span></div>
+    <div class="modal-body">
+      <div class="entry-plan">
+        <label><span class="req">*</span>农艺方案名称：</label>
+        <select id="ePlan" onchange="onEntryPlanChange()"></select>
+      </div>
+      <div class="entry-cols">
+        <div class="entry-left">
+          <div class="panel-head">地块列表</div>
+          <div class="plot-search"><input type="text" id="ePlotSearch" placeholder="地块名称搜索" oninput="renderEntryPlots()"></div>
+          <div class="plot-list" id="ePlotList"></div>
+        </div>
+        <div class="entry-right">
+          <div class="panel-head">产量数据</div>
+          <div class="sel-head"><span>已选择地块</span><span class="cnt" id="eSelCnt">0 个</span></div>
+          <div class="sel-box" id="eSelBox"></div>
+          <div class="total-area"><span>总面积</span><b id="eTotalArea">0 亩</b></div>
+          <div class="form-field">
+            <div class="fl"><span class="req">*</span>产量值 <span class="sub">（多个地块的总产量）</span></div>
+            <div class="input-unit">
+              <input type="number" id="eYield" min="0" step="0.01" placeholder="请输入产量，保留2位小数" oninput="calcTotalPrice()">
+              <span class="unit">kg</span>
+            </div>
+          </div>
+          <div class="form-field">
+            <div class="fl"><span class="req">*</span>单价</div>
+            <div class="input-unit">
+              <input type="number" id="ePrice" min="0" step="0.001" placeholder="请输入价格，保留3位小数" oninput="calcTotalPrice()">
+              <span class="unit">元/kg</span>
+            </div>
+          </div>
+          <div class="form-field">
+            <div class="fl">总价</div>
+            <div class="total-price-box"><span class="v" id="eTotalPrice">0.000</span><span class="unit">元</span></div>
+          </div>
+          <div class="entry-foot"><button class="btn btn-primary" onclick="saveEntry()">保存产量数据</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- 腾讯地图 GL JS（代理模式，无前端 key） -->
+<script>
+  window._TMapSecurityConfig = {
+    serviceHost: 'http://127.0.0.1:__WB_HTTP_PORT__/_TMapService/_wbt/__WB_TMAP_SECRET__'
+  };
+</script>
+<script src="https://map.qq.com/api/gljs?v=1.exp" onerror="window.__tmapFailed=true"></script>
+
+<script>
+/* ================= 演示数据 ================= */
+/* 农艺方案：名称 + 时间区间，列表中统一显示为「名称 (时间)」 */
+const plans = [
+  { id:1, name:"玉米种植方案2024", time:"2024.06.24 ~ 2024.10.20", crop:"玉米", year:2024 },
+  { id:2, name:"山东地区小麦农艺-2025", time:"2025.02.18 ~ 2025.06.18", crop:"小麦", year:2025 },
+  { id:3, name:"辣椒方案", time:"2025.03.01 ~ 2025.08.26", crop:"辣椒", year:2025 }
+];
+/* 地块：物理地块，含面积与 GCJ-02 中心坐标（山东日照五莲于里镇一带） */
+const plots = [
+  { id:1, name:"孙家管庄片区-1", area:121.27, lat:35.8630, lng:119.2460 },
+  { id:2, name:"孙家管庄片区-2", area:121.27, lat:35.8631, lng:119.2500 },
+  { id:3, name:"孙家管庄片区-3", area:121.27, lat:35.8596, lng:119.2462 },
+  { id:4, name:"孙家管庄片区-4", area:121.27, lat:35.8595, lng:119.2502 },
+  { id:6, name:"前后莲池片区-1", area:1110.09, lat:35.8705, lng:119.2565 },
+  { id:10, name:"新增地块查看方案", area:56.51, lat:35.8525, lng:119.2595 }
+];
+/* 方案-地块关联：同一地块可参与多个方案（复种），每次种植对应一条独立的产量记录 */
+const planPlots = {
+  1: [1,2,3,4,5],
+  2: [6,7,8,1,4],
+  3: [9,10,1]
+};
+/* 产量记录：一条 = 一次种植的产量；批量录入时同一 batch 共享单价与时间 */
+let yieldId = 100;
+let yields = [
+  { id:1, batch:1, planId:1, plotId:1, perMu:345, qty:41838.15, price:2.6, amount:108779.19, time:"2024-10-22" },
+  { id:2, batch:1, planId:1, plotId:4, perMu:345, qty:41838.15, price:2.6, amount:108779.19, time:"2024-10-22" },
+  { id:3, batch:2, planId:2, plotId:6, perMu:512, qty:568366.08, price:2.85, amount:1619843.33, time:"2025-06-20" },
+  { id:4, batch:3, planId:1, plotId:2, perMu:362.5, qty:43985.37, price:2.55, amount:112162.69, time:"2024-10-25" },
+  /* 复种演示：孙家管庄片区-1 共 3 次种植（2024玉米 / 2025小麦 / 2025辣椒），片区-4 共 2 次 */
+  { id:5, batch:4, planId:2, plotId:1, perMu:512.4, qty:62130.35, price:2.85, amount:177071.50, time:"2025-06-20" },
+  { id:6, batch:4, planId:2, plotId:4, perMu:498.6, qty:60455.02, price:2.85, amount:172296.81, time:"2025-06-20" },
+  { id:7, batch:5, planId:3, plotId:1, perMu:1860, qty:225562.20, price:6.5, amount:1466154.30, time:"2025-08-26" },
+  /* 补齐其余地块的产量演示数据，便于演示按地块维度分页/地图着色 */
+  { id:8,  batch:1, planId:1, plotId:3,  perMu:338,  qty:40989.26,  price:2.6, amount:106572.08,  time:"2024-10-22" },
+  { id:9,  batch:1, planId:1, plotId:5,  perMu:355,  qty:29266.20,  price:2.6, amount:76092.12,   time:"2024-10-22" },
+  { id:10, batch:4, planId:2, plotId:7,  perMu:505,  qty:47975.00,  price:2.85,amount:136728.75,  time:"2025-06-20" },
+  { id:11, batch:4, planId:2, plotId:8,  perMu:488,  qty:192272.00, price:2.85,amount:547975.20,  time:"2025-06-20" },
+  { id:12, batch:5, planId:3, plotId:9,  perMu:1780, qty:221538.80, price:6.5, amount:1440002.20, time:"2025-08-26" }
+  /* 特意留空「新增地块查看方案」在方案3下的产量，用于演示地图标注「无」 */
+];
+
+/* ================= 工具函数 ================= */
+const fmt  = n => (Math.round(n*100)/100).toLocaleString("zh-CN", {maximumFractionDigits:2});
+const fmt3 = n => (Math.round(n*1000)/1000).toLocaleString("zh-CN", {minimumFractionDigits:3, maximumFractionDigits:3});
+function toast(msg, err){
+  const t=document.getElementById("toast");
+  t.textContent=msg; t.className = err ? "toast err" : "toast";
+  t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",2400);
+}
+function hide(id){ document.getElementById(id).style.display="none"; }
+function show(id){ document.getElementById(id).style.display="flex"; }
+function planOf(id){ return plans.find(p=>p.id===id); }
+function plotOf(id){ return plots.find(p=>p.id===id); }
+function planLabel(p){ return `${p.name}`; }
+function plotsOfPlan(planId){ return (planPlots[planId]||[]).map(plotOf).filter(Boolean); }
+function yieldsOfPlot(plotId){
+  return yields.filter(y=>y.plotId===plotId).sort((a,b)=> b.time.localeCompare(a.time) || b.id-a.id);
+}
+/* 取某地块在指定方案（可选）下最近一次录入的产量，用于地图着色与录入禁勾 */
+function yieldOf(plotId, planId){
+  return yieldsOfPlot(plotId).find(y=>planId==null || y.planId===planId) || null;
+}
+function cropTag(crop){ const cls = crop==="小麦" ? "tag-wheat" : crop==="辣椒" ? "tag-chili" : "tag-corn"; return `<span class="tag ${cls}">${crop}</span>`; }
+const PLOT_SHAPES = [
+  "5,16 10,5 23,4 24,17",
+  "4,15 9,4 21,6 24,16",
+  "4,7 17,3 24,11 21,18 6,18",
+  "6,4 22,6 20,17 8,19"
+];
+function plotShape(plot){
+  const pts = PLOT_SHAPES[(plot.id||0) % PLOT_SHAPES.length];
+  return `<svg viewBox="0 0 28 22" width="22" height="17" style="vertical-align:-3px;flex-shrink:0"><rect x="1" y="1" width="26" height="20" fill="#fff" stroke="#2aa79f" stroke-width="1.5" rx="1"/><polygon points="${pts}" fill="url(#plotGrad)" stroke="#1d7f35" stroke-width="0.6"/></svg>`;
+}
+/* 亩均产量分级配色（与地图图例一致） */
+const LEVELS = [
+  { max:300, color:"#fde8c8", border:"#e6b566", label:"< 300" },
+  { max:350, color:"#f8d68a", border:"#e0a63c", label:"300 ~ 350" },
+  { max:400, color:"#b7e4a8", border:"#69b95a", label:"350 ~ 400" },
+  { max:450, color:"#63c76d", border:"#2ca648", label:"400 ~ 450" },
+  { max:Infinity, color:"#1e9e52", border:"#117a3c", label:"≥ 450" }
+];
+const NO_YIELD = { color:"#e2e9e5", border:"#a9bdb3" };
+function levelOf(perMu){
+  if(perMu==null) return null;
+  return LEVELS.find(l=>perMu < l.max) || LEVELS[LEVELS.length-1];
+}
+
+/* ================= 汇总卡片 ================= */
+function renderStats(){
+  const donePlots = new Set(yields.map(y=>y.plotId)).size;
+  const totalQty  = yields.reduce((s,y)=>s+y.qty,0);
+  const totalAmt  = yields.reduce((s,y)=>s+y.amount,0);
+  const totalArea = yields.reduce((s,y)=>s+(plotOf(y.plotId)?.area||0),0);
+  document.getElementById("statCards").innerHTML = `
+    <div class="stat-card"><div class="label">已录入产量地块</div><div class="value blue">${donePlots} <span style="font-size:13px;color:#999;font-weight:400">块</span></div></div>
+    <div class="stat-card"><div class="label">累计种植面积</div><div class="value green">${fmt(totalArea)} <span style="font-size:13px;color:#999;font-weight:400">亩</span></div></div>
+    <div class="stat-card"><div class="label">累计总产量</div><div class="value green">${fmt(totalQty)} <span style="font-size:13px;color:#999;font-weight:400">kg</span></div></div>
+    <div class="stat-card"><div class="label">平均亩均产量</div><div class="value orange">${fmt(totalArea?totalQty/totalArea:0)} <span style="font-size:13px;color:#999;font-weight:400">kg/亩</span></div></div>
+    <div class="stat-card"><div class="label">累计总产值</div><div class="value orange">¥ ${fmt3(totalAmt)}</div></div>`;
+}
+
+/* ================= 模式切换 ================= */
+let curMode = "list";
+function switchMode(m){
+  curMode = m;
+  document.getElementById("tabList").classList.toggle("active", m==="list");
+  document.getElementById("tabMap").classList.toggle("active", m==="map");
+  document.getElementById("listView").style.display = m==="list" ? "" : "none";
+  document.getElementById("mapView").style.display = m==="map" ? "" : "none";
+  document.getElementById("modeHint").textContent = m==="list"
+    ? "列表按地块名称维度分页，平铺展示每次种植的产量信息"
+    : "默认仅显示地块名称；选择农艺方案后显示地块名称和产量并按产量分级着色";
+  if(m==="map"){ initMap(); renderMap(); }
+}
+function fillPlanSelects(){
+  const opts = plans.map(p=>`<option value="${p.id}">${planLabel(p)}</option>`).join("");
+  document.getElementById("fPlan").innerHTML = `<option value="">全部</option>${opts}`;
+  document.getElementById("mPlan").innerHTML = `<option value="">全部（仅显示地块位置与名称）</option>${opts}`;
+  document.getElementById("ePlan").innerHTML = `<option value="">请选择农艺方案</option>${opts}`;
+}
+
+/* ================= 列表模式（按记录平铺，同地块的「地块名称-面积」列合并） ================= */
+function listRows(){
+  const pid = document.getElementById("fPlan").value;
+  const kw  = document.getElementById("fPlot").value.trim().toLowerCase();
+  return yields.filter(y=>{
+    const p = planOf(y.planId), pl = plotOf(y.plotId);
+    if(!p || !pl) return false;
+    if(pid && String(y.planId)!==pid) return false;
+    if(kw && !pl.name.toLowerCase().includes(kw)) return false;
+    return true;
+  }).sort((a,b)=>
+    plotOf(a.plotId).name.localeCompare(plotOf(b.plotId).name, "zh-CN") ||
+    a.plotId - b.plotId ||
+    (planOf(b.planId)?.year || 0) - (planOf(a.planId)?.year || 0) ||
+    b.time.localeCompare(a.time) || b.id - a.id
+  );
+}
+/* 以地块名称维度聚合：一个地块的所有种植记录始终落在同一页，内部 rowspan 合并首列 */
+function listGroups(){
+  const map = new Map();
+  listRows().forEach(y=>{
+    if(!map.has(y.plotId)) map.set(y.plotId, { plotId:y.plotId, pl:plotOf(y.plotId), rows:[] });
+    map.get(y.plotId).rows.push(y);
+  });
+  return [...map.values()];
+}
+/* 分页：先筛选、后按地块维度分页，默认每页 10 块地 */
+let curPage = 1, pageSize = 10;
+function totalPages(n){ return Math.max(1, Math.ceil(n/pageSize)); }
+function onFilterChange(){ curPage = 1; renderTable(); }
+function gotoPage(p){
+  curPage = Math.min(Math.max(1, p), totalPages(listGroups().length));
+  renderTable();
+}
+function setPageSize(v){ pageSize = +v || 10; curPage = 1; renderTable(); }
+function renderPager(total, tp, recCount){
+  document.getElementById("pagerInfo").textContent = `共 ${total} 个地块（${recCount} 条记录） / 共 ${tp} 页（第 ${curPage} 页）`;
+  let from = Math.max(1, curPage-2), to = Math.min(tp, from+4);
+  from = Math.max(1, to-4);
+  const nums = [];
+  for(let i=from;i<=to;i++) nums.push(`<span class="pg ${i===curPage?"active":""}" onclick="gotoPage(${i})">${i}</span>`);
+  const dis = p => curPage===p ? " disabled" : "";
+  document.getElementById("pgBtns").innerHTML =
+    `<span class="pg${dis(1)}" onclick="gotoPage(1)">«</span>` +
+    `<span class="pg${dis(1)}" onclick="gotoPage(${curPage-1})">‹</span>` +
+    nums.join("") +
+    `<span class="pg${dis(tp)}" onclick="gotoPage(${curPage+1})">›</span>` +
+    `<span class="pg${dis(tp)}" onclick="gotoPage(${tp})">»</span>`;
+}
+function renderTable(){
+  const groups = listGroups();
+  const tp = totalPages(groups.length);
+  if(curPage > tp) curPage = tp;
+  const pageGroups = groups.slice((curPage-1)*pageSize, curPage*pageSize);
+  const recCount = groups.reduce((s,g)=>s+g.rows.length,0);
+  renderPager(groups.length, tp, recCount);
+  const html = [];
+  pageGroups.forEach(g=>{
+    g.rows.forEach((y,i)=>{
+      const p = planOf(y.planId), pl = g.pl;
+      const plotTd = i===0
+        ? `<td class="plot-merged" rowspan="${g.rows.length}"><span class="plot-cell">${plotShape(pl)}<b>${pl.name}</b><span class="area">${fmt(pl.area)}亩</span></span></td>`
+        : "";
+      html.push(`<tr>${plotTd}
+        <td>${planLabel(p)}</td>
+        <td>${cropTag(p.crop)}</td>
+        <td>${p.year}</td>
+        <td class="num">${fmt(y.perMu)}</td>
+        <td class="num">${fmt(y.qty)}</td>
+        <td>${fmt3(y.price)}</td>
+        <td class="money">¥ ${fmt3(y.amount)}</td>
+        <td><span class="op-link danger" onclick="delYield(${y.id})">删除</span></td>
+      </tr>`);
+    });
+  });
+  document.getElementById("tbody").innerHTML = html.length
+    ? html.join("")
+    : `<tr><td colspan="9" style="text-align:center;color:#999;padding:40px">暂无产量记录</td></tr>`;
+}
+function resetFilter(){
+  document.getElementById("fPlan").value="";
+  document.getElementById("fPlot").value="";
+  curPage = 1;
+  renderTable();
+}
+function delYield(id){
+  if(!confirm("确认删除该次种植的产量记录？删除后该地块在当前方案下可重新录入产量。")) return;
+  yields = yields.filter(y=>y.id!==id);
+  renderStats(); renderTable(); renderEntry();
+  if(curMode==="map") renderMap();
+  toast("已删除该次种植产量记录");
+}
+
+/* ================= 地图模式（腾讯地图 GL JS + 离线示意兜底） ================= */
+let map = null, polygonLayer = null, mapReady = false, useFallback = false;
+/* 多边形生成：以地块中心按面积缩放的不规则轮廓（GCJ-02） */
+const SHAPE_RATIO = [
+  [[-1,-0.7],[0.9,-0.85],[1,0.65],[-0.85,0.8]],
+  [[-0.95,0.75],[-0.75,-0.85],[0.85,-0.65],[1,0.75]],
+  [[-0.9,-0.6],[0.7,-0.9],[1,0.4],[0.35,0.85],[-0.85,0.7]],
+  [[-0.85,-0.75],[0.9,-0.6],[0.8,0.85],[-0.9,0.7]]
+];
+function plotPolygon(pl){
+  const idx = (pl.id-1)%SHAPE_RATIO.length;
+  const s = 0.00055 + Math.min(0.00085, Math.sqrt(pl.area)/2200);
+  return SHAPE_RATIO[idx].map(([dx,dy])=> new TMap.LatLng(pl.lat + dy*s*0.75, pl.lng + dx*s));
+}
+function initMap(){
+  if(mapReady) return;
+  if(!window.TMap){ useFallback = true; mapReady = true; return; }
+  try{
+    map = new TMap.Map("tmap", {
+      zoom: 15,
+      center: new TMap.LatLng(35.8585, 119.2540)
+    });
+    if(typeof map.projectToContainer !== "function"){ useFallback = true; mapReady = true; return; }
+    polygonLayer = new TMap.MultiPolygon({ id:"yield-polygons", map, styles:{}, geometries:[] });
+    polygonLayer.on("click", e=>{ if(e && e.geometry) showMapInfo(e.geometry.id); });
+    ["pan","zoom","resize","idle"].forEach(ev=>{
+      try{ map.on(ev, ()=>{ if(!useFallback) updateTMapLabels(); }); }catch(_){}
+    });
+    mapReady = true; useFallback = false;
+  }catch(err){ useFallback = true; mapReady = true; }
+}
+function mapPlots(){
+  const pid = document.getElementById("mPlan").value;
+  return pid ? plotsOfPlan(+pid) : plots;
+}
+/* 地块标注用语：选中方案取该方案的产量，全部时取该地块最近一次种植的产量 */
+function mapYieldOf(pl, pid){ return pid ? yieldOf(pl.id, +pid) : yieldOf(pl.id); }
+function mapYieldText(y){ return y ? `${fmt(y.perMu)}kg/亩` : "无"; }
+/* 地块标注 HTML：未选方案仅显示名称；选方案后显示名称 + 产量（无记录显示「无」） */
+function mapLabelHTML(pl, pid, style){
+  const hasPlan = !!pid;
+  const y = hasPlan ? mapYieldOf(pl, pid) : null;
+  const lv = levelOf(y ? y.perMu : null);
+  const edge = y ? lv.border : NO_YIELD.border;
+  const cls = `map-label${hasPlan && !y ? " empty" : ""}`;
+  return `<div class="${cls}" style="${style};border-color:${edge}" onclick="showMapInfo('${pl.id}')">${pl.name}${hasPlan?`<span class="lv">${mapYieldText(y)}</span>`:""}</div>`;
+}
+function renderMap(){
+  const list = mapPlots();
+  const pid  = document.getElementById("mPlan").value;
+  const hasPlan = !!pid;
+  if(!useFallback && window.TMap && polygonLayer){
+    const styles = {}, polys = [];
+    list.forEach(pl=>{
+      const y = mapYieldOf(pl, pid);
+      const lv = levelOf(y ? y.perMu : null);
+      const fill = lv ? lv.color : NO_YIELD.color;
+      const edge = lv ? lv.border : NO_YIELD.border;
+      const sid = "s"+pl.id;
+      styles[sid] = new TMap.PolygonStyle({ color:fill, showBorder:true, borderColor:edge, borderWidth:2 });
+      polys.push({ id:String(pl.id), styleId:sid, paths:plotPolygon(pl) });
+    });
+    polygonLayer.setStyles(styles);
+    polygonLayer.setGeometries(polys);
+    updateTMapLabels();
+  }
+  document.getElementById("tmap").style.display = useFallback ? "none" : "";
+  document.getElementById("fallbackMap").style.display = useFallback ? "" : "none";
+  document.getElementById("fallbackNote").style.display = useFallback ? "" : "none";
+  if(useFallback){
+    const proj = fallbackProjection(list);
+    renderFallbackMap(list, pid, proj);
+    renderOverlayLabels(list, pid, proj);
+  }
+  renderMapLegend(hasPlan);
+  document.getElementById("mapTip").innerHTML = hasPlan
+    ? `当前方案：<b>${planLabel(planOf(+pid))}</b> ｜ 共 ${list.length} 个地块，已录入 ${list.filter(p=>mapYieldOf(p, pid)).length} 个；颜色按该方案亩均产量分级，点击地块查看详情`
+    : `当前显示 <b>${list.length}</b> 个地块的位置与名称（未着色）；选择上方农艺方案后显示地块名称和产量并按产量分级着色`;
+  document.getElementById("mapInfo").style.display="none";
+}
+function renderMapLegend(hasPlan){
+  document.getElementById("mapLegend").innerHTML = `<div class="lt">亩均产量图例（kg/亩）</div>` +
+    (hasPlan ? LEVELS.map(l=>`<div class="lg-item"><i style="background:${l.color};border-color:${l.border}"></i><span>${l.label}</span></div>`).join("")
+               : `<div class="lg-item"><i style="background:${NO_YIELD.color};border-color:${NO_YIELD.border}"></i><span>未选择方案（不着色）</span></div>`);
+}
+/* 离线示意地图：按经纬度投影到 SVG，复用同样的多边形与配色 */
+function fallbackProjection(list){
+  const W=1000, H=560, pad=70;
+  const lats=list.map(p=>p.lat), lngs=list.map(p=>p.lng);
+  const minLat=Math.min(...lats)-0.004, maxLat=Math.max(...lats)+0.004;
+  const minLng=Math.min(...lngs)-0.006, maxLng=Math.max(...lngs)+0.006;
+  return { W, H,
+    X: lng => pad + (lng-minLng)/(maxLng-minLng)*(W-2*pad),
+    Y: lat => H-pad - (lat-minLat)/(maxLat-minLat)*(H-2*pad) };
+}
+function renderFallbackMap(list, pid, proj){
+  const { W, H, X, Y } = proj;
+  const shapes = list.map(pl=>{
+    const y = mapYieldOf(pl, pid);
+    const lv = levelOf(y ? y.perMu : null);
+    const fill = lv ? lv.color : NO_YIELD.color, edge = lv ? lv.border : NO_YIELD.border;
+    const s = 0.00055 + Math.min(0.00085, Math.sqrt(pl.area)/2200);
+    const pts = SHAPE_RATIO[(pl.id-1)%SHAPE_RATIO.length]
+      .map(([dx,dy])=>`${X(pl.lng+dx*s).toFixed(1)},${Y(pl.lat+dy*s*0.75).toFixed(1)}`).join(" ");
+    return `<polygon points="${pts}" fill="${fill}" stroke="${edge}" stroke-width="2" style="cursor:pointer" onclick="showMapInfo('${pl.id}')"/>`;
+  }).join("");
+  document.getElementById("fallbackMap").innerHTML =
+    `<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="none" style="display:block">
+      <rect width="${W}" height="${H}" fill="#eef4ef"/>
+      <g stroke="#dde8e0" stroke-width="1">${Array.from({length:11},(_,i)=>`<line x1="${i*100}" y1="0" x2="${i*100}" y2="${H}"/><line x1="0" y1="${i*56}" x2="${W}" y2="${i*56}"/>`).join("")}</g>
+      ${shapes}
+    </svg>`;
+}
+/* HTML 标注层：按同一投影定位，确保地块名称与产量值始终清晰可见 */
+function renderOverlayLabels(list, pid, proj){
+  document.getElementById("mapLabels").innerHTML = list.map(pl=>{
+    const left = (proj.X(pl.lng)/proj.W*100).toFixed(2);
+    const top  = (proj.Y(pl.lat)/proj.H*100).toFixed(2);
+    return mapLabelHTML(pl, pid, `left:${left}%;top:${top}%`);
+  }).join("");
+}
+/* 腾讯地图模式：将经纬度投影为容器像素坐标，定位 HTML 标注（平移/缩放时同步刷新） */
+function updateTMapLabels(){
+  if(!map || typeof map.projectToContainer !== "function") return;
+  const pid = document.getElementById("mPlan").value;
+  document.getElementById("mapLabels").innerHTML = mapPlots().map(pl=>{
+    const pt = map.projectToContainer(new TMap.LatLng(pl.lat, pl.lng));
+    return pt ? mapLabelHTML(pl, pid, `left:${pt.x.toFixed(1)}px;top:${pt.y.toFixed(1)}px`) : "";
+  }).join("");
+}
+window.addEventListener("resize", ()=>{ if(!useFallback) updateTMapLabels(); });
+function showMapInfo(id){
+  const pl = plotOf(+id); if(!pl) return;
+  const pid = document.getElementById("mPlan").value;
+  const all = yieldsOfPlot(pl.id);
+  const y = pid ? yieldOf(pl.id, +pid) : null;
+  const p = pid ? planOf(+pid) : null;
+  let body = `<div class="kv"><span>面积</span><span>${fmt(pl.area)} 亩</span></div>`;
+  if(p){
+    body += `<div class="kv"><span>所属方案</span><span>${p.name}</span></div>
+             <div class="kv"><span>种植作物</span><span>${p.crop}</span></div>
+             ${y ? `<div class="kv"><span>亩均产量</span><span style="color:#00a870">${fmt(y.perMu)} kg/亩</span></div>
+                    <div class="kv"><span>总产量</span><span>${fmt(y.qty)} kg</span></div>
+                    <div class="kv"><span>单价</span><span>${fmt3(y.price)} 元/kg</span></div>
+                    <div class="kv"><span>总价</span><span style="color:#ff8f1f">¥ ${fmt3(y.amount)}</span></div>`
+                 : `<div style="color:#999;margin-top:6px">该方案下暂未录入产量</div>`}
+             ${all.length>1 ? `<div style="border-top:1px dashed #e6eae8;margin-top:6px;padding-top:4px;color:#888">该地块累计 ${all.length} 次种植记录（见列表模式）</div>` : ""}`;
+  } else {
+    body += `<div class="kv"><span>种植记录</span><span>共 ${all.length} 次</span></div>`;
+    body += all.length ? all.map(r=>{
+      const rp = planOf(r.planId);
+      return `<div style="font-size:11.5px;color:#777;margin-top:3px">· ${r.time} ${rp?rp.name:""}：${fmt(r.perMu)} kg/亩</div>`;
+    }).join("") : `<div style="color:#999;margin-top:6px">该地块暂未录入产量</div>`;
+  }
+  document.getElementById("mapInfo").innerHTML =
+    `<span class="close-info" onclick="document.getElementById('mapInfo').style.display='none'">✕</span>
+     <h4>${pl.name}</h4>${body}`;
+  document.getElementById("mapInfo").style.display="block";
+}
+function fitMap(){
+  if(!useFallback && map && window.TMap){
+    map.fitBounds(new TMap.LatLngBounds(
+      new TMap.LatLng(35.8490, 119.2410),
+      new TMap.LatLng(35.8740, 119.2660)
+    ));
+  }
+  toast("已复位视野");
+}
+
+/* ================= 产量录入 ================= */
+let selIds = new Set();
+function entryPlan(){ return planOf(+document.getElementById("ePlan").value); }
+function openEntry(){
+  document.getElementById("eYield").value="";
+  document.getElementById("ePrice").value="";
+  selIds.clear();
+  if(!document.getElementById("ePlan").value){
+    document.getElementById("ePlan").value = String(plans[0].id);
+  }
+  renderEntry();
+  show("entryModal");
+}
+function renderEntry(){
+  const p = entryPlan();
+  document.getElementById("ePlotList").innerHTML = p ? "" : `<div class="sel-empty">请先选择农艺方案</div>`;
+  renderEntryPlots();
+  renderSelBox();
+  calcTotalPrice();
+}
+function onEntryPlanChange(){ selIds.clear(); renderEntry(); }
+function renderEntryPlots(){
+  const p = entryPlan();
+  if(!p){ document.getElementById("ePlotList").innerHTML = `<div class="sel-empty">请先选择农艺方案</div>`; return; }
+  const kw = document.getElementById("ePlotSearch").value.trim().toLowerCase();
+  const list = plotsOfPlan(p.id).filter(pl=>!kw || pl.name.toLowerCase().includes(kw));
+  document.getElementById("ePlotList").innerHTML = list.length ? list.map(pl=>{
+    const y = yieldOf(pl.id, p.id);        // 仅当前方案已录入才禁勾（同一次种植不重复录入）
+    const total = yieldsOfPlot(pl.id).length;
+    return `<div class="plot-item">
+      <input type="checkbox" data-pid="${pl.id}" ${selIds.has(pl.id)?"checked":""} ${y?"disabled":""} onchange="togglePlot(${pl.id},this.checked)">
+      <span class="shape">${plotShape(pl)}</span>
+      <div class="pinfo"><div class="pname">${pl.name}</div><div class="parea">${fmt(pl.area)}亩${total?` · 共 ${total} 次种植`:""}</div></div>
+      ${y ? `<span class="yield-badge">${fmt(y.perMu)}kg/亩</span>` : ""}
+    </div>`;
+  }).join("") : `<div class="sel-empty">未找到匹配的地块</div>`;
+}
+function togglePlot(pid, checked){
+  if(checked) selIds.add(pid); else selIds.delete(pid);
+  renderSelBox(); calcTotalPrice();
+}
+function renderSelBox(){
+  const list = [...selIds].map(plotOf).filter(Boolean);
+  document.getElementById("eSelCnt").textContent = `${list.length} 个`;
+  document.getElementById("eSelBox").innerHTML = list.length ? list.map(pl=>
+    `<div class="sel-row"><span class="nm">${pl.name}</span><span class="del" onclick="removeSel(${pl.id})">✕</span></div>`
+  ).join("") : `<div class="sel-empty">请从左侧勾选地块</div>`;
+  document.getElementById("eTotalArea").textContent = `${fmt(list.reduce((s,p)=>s+p.area,0))} 亩`;
+}
+function removeSel(pid){ selIds.delete(pid); renderEntryPlots(); renderSelBox(); calcTotalPrice(); }
+function calcTotalPrice(){
+  const y = +document.getElementById("eYield").value || 0;
+  const pr = +document.getElementById("ePrice").value || 0;
+  document.getElementById("eTotalPrice").textContent = fmt3(y*pr);
+}
+function saveEntry(){
+  const p = entryPlan();
+  if(!p) return toast("请选择农艺方案", true);
+  const selected = [...selIds].map(plotOf).filter(Boolean);
+  if(!selected.length) return toast("请至少勾选一个地块", true);
+  const totalYield = +document.getElementById("eYield").value;
+  const price = +document.getElementById("ePrice").value;
+  if(!(totalYield>0)) return toast("请输入大于 0 的产量值", true);
+  if(!(price>0)) return toast("请输入大于 0 的单价", true);
+  const totalArea = selected.reduce((s,pl)=>s+pl.area,0);
+  const totalAmount = totalYield * price;
+  const today = new Date().toISOString().slice(0,10);
+  const batch = ++yieldId;
+  let assignedQty = 0, assignedAmt = 0;
+  selected.forEach((pl,i)=>{
+    let qty, amt;
+    if(i === selected.length-1){
+      qty = +(totalYield - assignedQty).toFixed(2);
+      amt = +(totalAmount - assignedAmt).toFixed(3);
+    } else {
+      qty = +(totalYield * pl.area / totalArea).toFixed(2);
+      assignedQty = +(assignedQty + qty).toFixed(2);
+      amt = +(totalAmount * pl.area / totalArea).toFixed(3);
+      assignedAmt = +(assignedAmt + amt).toFixed(3);
+    }
+    yields.push({
+      id:++yieldId, batch, planId:p.id, plotId:pl.id,
+      perMu:+(qty/pl.area).toFixed(2), qty, price, amount:amt, time:today
+    });
+  });
+  hide("entryModal");
+  renderStats(); renderTable(); renderEntry();
+  if(curMode==="map") renderMap();
+  toast(`已保存 ${selected.length} 个地块的产量（总产 ${fmt(totalYield)}kg）`);
+}
+
+/* ================= 初始化 ================= */
+fillPlanSelects();
+renderStats();
+renderTable();
+</script>
+</body>
+</html>
